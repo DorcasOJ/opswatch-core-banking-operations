@@ -1,0 +1,163 @@
+{
+  "name": "OpsWatch Alert Escalation",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "a1",
+      "name": "Every minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "key001",
+              "name": "x-service-key",
+              "value": "REPLACE_WITH_YOUR_SERVICE_KEY",
+              "type": "string"
+            },
+            {
+              "id": "url001",
+              "name": "alert_webhook",
+              "value": "http://localhost:5678/webhook/core-ops-alerts",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a5",
+      "name": "Edit Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "url": "http://host.docker.internal:3010/api/automation/notifications",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-service-key",
+              "value": "={{ $('Edit Fields').first().json['x-service-key'] }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a2",
+      "name": "Get pending messages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Edit Fields').first().json.alert_webhook }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { alertId: $json.alertId, severity: (String($json.message || '').match(/\\[(CRITICAL|WARNING|INFO)\\]/i) || [])[1]?.toUpperCase() || 'INFO', message: $json.message, audience: $json.audience, stage: $json.stage, createdAt: $json.createdAt, transactionId: (String($json.message || '').match(/TXN-\\d+/) || [])[0] || null } }}",
+        "options": {}
+      },
+      "id": "a3",
+      "name": "Send to team channel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://host.docker.internal:3010/api/automation/notifications/' + $('Get pending messages').item.json.id + '/sent' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-service-key",
+              "value": "={{ $('Edit Fields').first().json['x-service-key'] }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a4",
+      "name": "Mark as sent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 0]
+    }
+  ],
+  "connections": {
+    "Every minute": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Get pending messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get pending messages": {
+      "main": [
+        [
+          {
+            "node": "Send to team channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to team channel": {
+      "main": [
+        [
+          {
+            "node": "Mark as sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
