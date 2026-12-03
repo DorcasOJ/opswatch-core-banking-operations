@@ -1,0 +1,615 @@
+openapi: 3.0.3
+info:
+  title: OpsWatch API
+  version: 2.0.0
+  description: Prototype API over synthetic data. Money is in kobo.
+servers:
+  - url: http://localhost:3000
+security:
+  - bearer: []
+paths:
+  /api/health:
+    get:
+      tags: [System]
+      summary: "Liveness check"
+      description: "Access: public"
+      security: []
+      responses:
+        '200': { description: Success }
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: "Exchange demo credentials for a JWT"
+      description: "Access: public"
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                "userId": { type: string, description: "string" }
+                "password": { type: string, description: "string" }
+      responses:
+        '200': { description: Success }
+        '401':
+          description: "Missing or invalid credentials"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/metrics:
+    get:
+      tags: [Overview]
+      summary: "Operational metrics, including the per-channel breakdown"
+      description: "Access: any signed-in user"
+      responses:
+        '200': { description: Success }
+  /api/transactions:
+    get:
+      tags: [Transactions]
+      summary: "List transactions with debit status, reversal need and next action. Filters: status, type, action (a next action, or ANY), search, limit, offset"
+      description: "Access: any signed-in user"
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: type
+          in: query
+          schema: { type: string }
+        - name: action
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer }
+        - name: offset
+          in: query
+          schema: { type: integer }
+      responses:
+        '200': { description: Success }
+  /api/transactions/{id}:
+    get:
+      tags: [Transactions]
+      summary: "One transaction by id or reference: assessment, verification report, lifecycle, provider records, timeline, API calls, last requery"
+      description: "Access: any signed-in user"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Success }
+        '404':
+          description: "Not found"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/transactions/{id}/requery:
+    post:
+      tags: [Transactions]
+      summary: "Requery the provider and the core ledger. Optional \"scenario\" (SUCCESSFUL, FAILED, PENDING, NOT_FOUND, TIMEOUT) forces the simulated answer and needs ALLOW_SIMULATION=true"
+      description: "Access: OPS_ANALYST, OPS_SUPERVISOR, OPS_MANAGER"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                "scenario": { type: string, description: "string, optional" }
+      responses:
+        '200': { description: Success }
+        '403':
+          description: "Role not allowed, or four-eyes rule"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '404':
+          description: "Not found"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/transactions/{id}/evidence:
+    post:
+      tags: [Transactions]
+      summary: "Record proof that value was or was not received (RECEIVED, NOT_RECEIVED, PARTIAL with deliveredKobo)"
+      description: "Access: OPS_ANALYST, OPS_SUPERVISOR, OPS_MANAGER"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                "valueStatus": { type: string, description: "string" }
+                "note": { type: string, description: "string" }
+                "deliveredKobo": { type: string, description: "integer, for PARTIAL" }
+      responses:
+        '200': { description: Success }
+        '400':
+          description: "Invalid input"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '403':
+          description: "Role not allowed, or four-eyes rule"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '404':
+          description: "Not found"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '409':
+          description: "Conflict with current state"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/transactions/{id}/reversals:
+    post:
+      tags: [Reversals]
+      summary: "Request a reversal. The rules engine verifies it first: BLOCKED returns 409 REVERSAL_BLOCKED"
+      description: "Access: OPS_ANALYST, OPS_SUPERVISOR, OPS_MANAGER"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                "reason": { type: string, description: "string" }
+      responses:
+        '200': { description: Success }
+        '400':
+          description: "Invalid input"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '403':
+          description: "Role not allowed, or four-eyes rule"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '404':
+          description: "Not found"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '409':
+          description: "Conflict with current state"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/reversals/{id}/decision:
+    post:
+      tags: [Reversals]
+      summary: "Approve, reject or request further investigation. Approving an unproven (CONDITIONAL) report needs override=true, a reason and the OPS_MANAGER role"
+      description: "Access: OPS_SUPERVISOR, OPS_MANAGER; never the requester"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                "decision": { type: string, description: "APPROVE | REJECT | REQUEST_INFO" }
+                "note": { type: string, description: "string" }
+                "override": { type: string, description: "boolean, optional" }
+      responses:
+        '200': { description: Success }
+        '400':
+          description: "Invalid input"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '403':
+          description: "Role not allowed, or four-eyes rule"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '404':
+          description: "Not found"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '409':
+          description: "Conflict with current state"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/reversals/{id}/response:
+    post:
+      tags: [Reversals]
+      summary: "Answer an approver's question and send the request back for approval"
+      description: "Access: OPS_ANALYST, OPS_SUPERVISOR, OPS_MANAGER"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                "note": { type: string, description: "string" }
+      responses:
+        '200': { description: Success }
+        '400':
+          description: "Invalid input"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '403':
+          description: "Role not allowed, or four-eyes rule"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '404':
+          description: "Not found"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '409':
+          description: "Conflict with current state"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/reconciliation:
+    get:
+      tags: [Reconciliation]
+      summary: "Summary and exceptions, typed as status, amount, missing internal, missing provider, duplicate or settlement"
+      description: "Access: any signed-in user"
+      responses:
+        '200': { description: Success }
+  /api/reconciliation/{id}:
+    get:
+      tags: [Reconciliation]
+      summary: "One exception by id or transaction reference, with side-by-side records, the difference in words, history and a guide"
+      description: "Access: any signed-in user"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Success }
+        '404':
+          description: "Not found"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/reconciliation/run:
+    post:
+      tags: [Reconciliation]
+      summary: "Compare records now"
+      description: "Access: any role except AUDITOR"
+      responses:
+        '200': { description: Success }
+        '403':
+          description: "Role not allowed, or four-eyes rule"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/exceptions/{id}/proposal:
+    post:
+      tags: [Reconciliation]
+      summary: "Propose a resolution (ACCEPT_PROVIDER_STATUS only for status mismatches with a final provider status)"
+      description: "Access: OPS_ANALYST, OPS_SUPERVISOR, OPS_MANAGER"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                "resolution": { type: string, description: "string" }
+                "note": { type: string, description: "string" }
+      responses:
+        '200': { description: Success }
+        '400':
+          description: "Invalid input"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '403':
+          description: "Role not allowed, or four-eyes rule"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '404':
+          description: "Not found"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '409':
+          description: "Conflict with current state"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/exceptions/{id}/decision:
+    post:
+      tags: [Reconciliation]
+      summary: "Approve or reject a proposal"
+      description: "Access: OPS_SUPERVISOR, OPS_MANAGER; never the proposer"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                "approve": { type: string, description: "boolean" }
+                "note": { type: string, description: "string" }
+      responses:
+        '200': { description: Success }
+        '400':
+          description: "Invalid input"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '403':
+          description: "Role not allowed, or four-eyes rule"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '404':
+          description: "Not found"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '409':
+          description: "Conflict with current state"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/api-health:
+    get:
+      tags: [API health]
+      summary: "Services (what each does, state, error rate, p95, last successful check, incidents, affected payments, alert) and payment journeys"
+      description: "Access: any signed-in user"
+      responses:
+        '200': { description: Success }
+  /api/alerts:
+    get:
+      tags: [Alerts]
+      summary: "List alerts (NEW, ACKNOWLEDGED, RESOLVED). includeResolved=true adds resolved ones"
+      description: "Access: any signed-in user"
+      responses:
+        '200': { description: Success }
+  /api/alerts/{id}/acknowledge:
+    post:
+      tags: [Alerts]
+      summary: "Take ownership. Records who, when, comment and owner. Does not resolve and sends no message"
+      description: "Access: OPS_ANALYST, OPS_SUPERVISOR, OPS_MANAGER, ENGINEER"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                "comment": { type: string, description: "string, optional" }
+                "ownerId": { type: string, description: "string, optional" }
+      responses:
+        '200': { description: Success }
+        '403':
+          description: "Role not allowed, or four-eyes rule"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '404':
+          description: "Not found"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '409':
+          description: "Conflict with current state"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/alerts/{id}/assign:
+    post:
+      tags: [Alerts]
+      summary: "Change the owner"
+      description: "Access: OPS_ANALYST, OPS_SUPERVISOR, OPS_MANAGER, ENGINEER"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                "ownerId": { type: string, description: "string" }
+      responses:
+        '200': { description: Success }
+        '400':
+          description: "Invalid input"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '403':
+          description: "Role not allowed, or four-eyes rule"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '404':
+          description: "Not found"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '409':
+          description: "Conflict with current state"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/notifications:
+    get:
+      tags: [Alerts]
+      summary: "Escalation messages (raised, not acknowledged, not resolved, resolved) and whether n8n has sent them"
+      description: "Access: any signed-in user"
+      responses:
+        '200': { description: Success }
+  /api/audit:
+    get:
+      tags: [Audit]
+      summary: "Audit log, newest first. Filters: entityId, actorId, limit"
+      description: "Access: OPS_SUPERVISOR, OPS_MANAGER, AUDITOR"
+      responses:
+        '200': { description: Success }
+        '403':
+          description: "Role not allowed, or four-eyes rule"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/simulator:
+    get:
+      tags: [Simulator]
+      summary: "Simulation settings and whether simulation is available"
+      description: "Access: any signed-in user"
+      responses:
+        '200': { description: Success }
+    post:
+      tags: [Simulator]
+      summary: "Change settings: enabled, scenario, incidentService, perMinute (1-20), minNaira, maxNaira, channels, successPct, failedPct, pendingPct, timeoutPct (total 100), autoReversalPct. Only when ALLOW_SIMULATION=true"
+      description: "Access: OPS_ANALYST, OPS_SUPERVISOR, OPS_MANAGER, ENGINEER"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                "...": { type: string, description: "any setting above" }
+      responses:
+        '200': { description: Success }
+        '400':
+          description: "Invalid input"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '403':
+          description: "Role not allowed, or four-eyes rule"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '404':
+          description: "Not found"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/simulate/incident:
+    post:
+      tags: [Simulator]
+      summary: "Inject an instant switch outage (only when ALLOW_SIMULATION=true)"
+      description: "Access: OPS_ANALYST, OPS_SUPERVISOR, OPS_MANAGER, ENGINEER"
+      responses:
+        '200': { description: Success }
+        '403':
+          description: "Role not allowed, or four-eyes rule"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '404':
+          description: "Not found"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/automation/notifications:
+    get:
+      tags: [Automation]
+      summary: "Messages n8n still has to send"
+      description: "Access: x-service-key header"
+      security:
+        - serviceKey: []
+      responses:
+        '200': { description: Success }
+        '401':
+          description: "Missing or invalid credentials"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/automation/notifications/{id}/sent:
+    post:
+      tags: [Automation]
+      summary: "Mark a message as sent"
+      description: "Access: x-service-key header"
+      security:
+        - serviceKey: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Success }
+        '401':
+          description: "Missing or invalid credentials"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        '404':
+          description: "Not found"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+    serviceKey: { type: apiKey, in: header, name: x-service-key }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string, example: FOUR_EYES }
+            message: { type: string }
