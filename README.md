@@ -33,7 +33,8 @@ Not built: wallet, direct debit, internal transfer, QR, chargebacks, refunds and
 ```bash
 cp .env.example .env              # then change the secrets
 docker compose up --build -d
-docker compose exec api node server/seedDb.ts   # wipes and reloads demo data
+# The first start creates the schema and demo data by itself (AUTO_SEED).
+docker compose exec api node server/seedDb.ts   # optional: wipe and reload demo data
 ```
 
 Open http://localhost:3000 and sign in with your `DEMO_PASSWORD`.
@@ -139,11 +140,11 @@ The second command **wipes** the database it points to.
 | --- | --- |
 | 81 tests (75 business-rule, 6 API), in-memory store | Passed |
 | 71 business-rule tests on PostgreSQL 16, including schema constraints | Passed, using a temporary stand-in for the `pg` driver |
-| API tests on PostgreSQL | Not run (memory only) |
+| HTTP API on PostgreSQL 16: login, wrong password, bad token, role limits, service key, four-eyes, reversal, alerts, acknowledge, escalation, mark-sent, restart keeps data, audit append-only trigger, reversal CHECK constraint | Passed (stabilization run, 2 Dec) |
 | Browser walkthrough of the new screens (demo mode), 390 px width, dark mode | Passed, no console errors |
-| Signed-in API mode in a browser | **Not run after this upgrade** |
+| Signed-in API mode in a browser: sign-in, all 7 pages, 3 detail pages, switch user, acknowledge an alert | Passed (stabilization run, 2 Dec) |
 | Type check, including `.tsx` | Passed against loose stand-ins for the React types, not the real `@types/react` |
-| `npm install` with real packages, Docker Compose, n8n workflow | **Not yet run** |
+| `npm install` with real packages, Docker image build, `docker compose up`, n8n workflow | **Not run: needs a machine with network and a Docker daemon.** Fixed by reading: first start now creates the schema and demo data (`AUTO_SEED`), `.env` optional for npm scripts, API health check, n8n waits for the API |
 
 ## Known limits
 

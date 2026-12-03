@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { OpsService } from '../shared/service.ts';
 import { createApp } from './app.ts';
+import { seedDatabase } from './seedDb.ts';
 import { PgStore } from './pgStore.ts';
 
 function required(name: string): string {
@@ -12,6 +13,15 @@ function required(name: string): string {
 }
 
 const pool = new pg.Pool({ connectionString: required('DATABASE_URL') });
+// First start on an empty database (e.g. a fresh Docker volume): create the schema and demo data.
+// Never runs against a database that already has the schema, so restarts keep their data.
+if (process.env.AUTO_SEED === 'true') {
+  const { rows } = await pool.query("SELECT to_regclass('public.transactions') AS t");
+  if (!rows[0]?.t) {
+    await seedDatabase(pool);
+    console.log('Empty database: schema created and demo data loaded.');
+  }
+}
 const ops = new OpsService(new PgStore(pool));
 const allowSimulation = process.env.ALLOW_SIMULATION === 'true';
 const webFile = fileURLToPath(new URL('../dist/index.html', import.meta.url));

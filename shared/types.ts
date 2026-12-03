@@ -1,36 +1,17 @@
-export type Role =
-  | "OPS_ANALYST"
-  | "OPS_SUPERVISOR"
-  | "OPS_MANAGER"
-  | "ENGINEER"
-  | "AUDITOR";
+export type Role = 'OPS_ANALYST' | 'OPS_SUPERVISOR' | 'OPS_MANAGER' | 'ENGINEER' | 'AUDITOR';
 
-export interface User {
-  id: string;
-  name: string;
-  role: Role;
-}
+export interface User { id: string; name: string; role: Role }
 
 export type TxnType =
-  | "NIP_TRANSFER"
-  | "POS_PURCHASE"
-  | "ATM_ON_US"
-  | "ATM_NOT_ON_US"
-  | "CARD_ONLINE"
-  | "USSD_TRANSFER"
-  | "BILL_PAYMENT"
-  | "AIRTIME";
-export type TxnStatus = "SUCCESSFUL" | "PENDING" | "FAILED";
+  | 'NIP_TRANSFER' | 'POS_PURCHASE' | 'ATM_ON_US' | 'ATM_NOT_ON_US'
+  | 'CARD_ONLINE' | 'USSD_TRANSFER' | 'BILL_PAYMENT' | 'AIRTIME';
+export type TxnStatus = 'SUCCESSFUL' | 'PENDING' | 'FAILED';
 /** What a provider answers. NOT_FOUND means it has no record of the reference. */
-export type ProviderStatus = TxnStatus | "NOT_FOUND";
-export type DebitStatus = "DEBITED" | "NOT_DEBITED" | "UNKNOWN";
+export type ProviderStatus = TxnStatus | 'NOT_FOUND';
+export type DebitStatus = 'DEBITED' | 'NOT_DEBITED' | 'UNKNOWN';
 /** Did the other side get the value: beneficiary credit, cash dispensed, merchant credit, biller delivery. */
-export type ValueStatus = "RECEIVED" | "NOT_RECEIVED" | "PARTIAL" | "UNKNOWN";
-export type ReversalStatus =
-  | "NOT_REQUIRED"
-  | "REQUIRED"
-  | "AWAITING_APPROVAL"
-  | "COMPLETED";
+export type ValueStatus = 'RECEIVED' | 'NOT_RECEIVED' | 'PARTIAL' | 'UNKNOWN';
+export type ReversalStatus = 'NOT_REQUIRED' | 'REQUIRED' | 'AWAITING_APPROVAL' | 'COMPLETED';
 
 export interface Transaction {
   id: string;
@@ -56,7 +37,7 @@ export interface Transaction {
   updatedAt: string;
 }
 
-export type EventKind = "STATUS" | "API" | "ERROR" | "REVERSAL" | "NOTE";
+export type EventKind = 'STATUS' | 'API' | 'ERROR' | 'REVERSAL' | 'NOTE';
 
 export interface TxnEvent {
   id: string;
@@ -96,21 +77,10 @@ export interface ProviderRecord {
 }
 
 export type ExceptionType =
-  | "STATUS_MISMATCH"
-  | "AMOUNT_MISMATCH"
-  | "MISSING_AT_PROVIDER"
-  | "MISSING_INTERNALLY"
-  | "DUPLICATE_RECORD"
-  | "SETTLEMENT_MISMATCH";
-export type ExceptionState =
-  | "OPEN"
-  | "AWAITING_APPROVAL"
-  | "ESCALATED"
-  | "RESOLVED";
-export type Resolution =
-  | "ACCEPT_PROVIDER_STATUS"
-  | "ESCALATE_TO_PROVIDER"
-  | "CLOSE_WITH_NOTE";
+  | 'STATUS_MISMATCH' | 'AMOUNT_MISMATCH' | 'MISSING_AT_PROVIDER' | 'MISSING_INTERNALLY'
+  | 'DUPLICATE_RECORD' | 'SETTLEMENT_MISMATCH';
+export type ExceptionState = 'OPEN' | 'AWAITING_APPROVAL' | 'ESCALATED' | 'RESOLVED';
+export type Resolution = 'ACCEPT_PROVIDER_STATUS' | 'ESCALATE_TO_PROVIDER' | 'CLOSE_WITH_NOTE';
 
 export interface ReconException {
   id: string;
@@ -129,15 +99,10 @@ export interface ReconException {
   resolvedAt: string | null;
 }
 
-export type CheckResult = "PASS" | "WARN" | "FAIL";
-export interface VerificationCheck {
-  key: string;
-  label: string;
-  result: CheckResult;
-  detail: string;
-}
+export type CheckResult = 'PASS' | 'WARN' | 'FAIL';
+export interface VerificationCheck { key: string; label: string; result: CheckResult; detail: string }
 /** ELIGIBLE: all pass. CONDITIONAL: evidence missing. BLOCKED: reversing would be unsafe. */
-export type VerificationOutcome = "ELIGIBLE" | "CONDITIONAL" | "BLOCKED";
+export type VerificationOutcome = 'ELIGIBLE' | 'CONDITIONAL' | 'BLOCKED';
 export interface VerificationReport {
   outcome: VerificationOutcome;
   amountKobo: number;
@@ -146,11 +111,7 @@ export interface VerificationReport {
   at: string;
 }
 
-export type ReversalState =
-  | "AWAITING_APPROVAL"
-  | "INFO_REQUESTED"
-  | "COMPLETED"
-  | "REJECTED";
+export type ReversalState = 'AWAITING_APPROVAL' | 'INFO_REQUESTED' | 'COMPLETED' | 'REJECTED';
 export interface Reversal {
   id: string;
   transactionId: string;
@@ -178,14 +139,9 @@ export interface HealthSample {
   up: boolean;
 }
 
-export type AlertType =
-  | "UNREVERSED_FAILURE"
-  | "FAILURE_SPIKE"
-  | "DELAYED_TRANSACTION"
-  | "RECON_MISMATCH"
-  | "API_FAILURE";
-export type Severity = "CRITICAL" | "WARNING";
-export type AlertState = "NEW" | "ACKNOWLEDGED" | "RESOLVED";
+export type AlertType = 'UNREVERSED_FAILURE' | 'FAILURE_SPIKE' | 'DELAYED_TRANSACTION' | 'RECON_MISMATCH' | 'API_FAILURE';
+export type Severity = 'CRITICAL' | 'WARNING';
+export type AlertState = 'NEW' | 'ACKNOWLEDGED' | 'RESOLVED';
 
 export interface Alert {
   id: string;
@@ -205,11 +161,7 @@ export interface Alert {
   resolvedAt: string | null;
 }
 
-export type NotificationStage =
-  | "RAISED"
-  | "ACK_OVERDUE"
-  | "RESOLVE_OVERDUE"
-  | "RESOLVED";
+export type NotificationStage = 'RAISED' | 'ACK_OVERDUE' | 'RESOLVE_OVERDUE' | 'RESOLVED';
 export interface Notification {
   id: string;
   alertId: string;
@@ -224,7 +176,7 @@ export interface AuditEntry {
   id: string;
   at: string;
   actorId: string;
-  actorRole: Role | "SYSTEM";
+  actorRole: Role | 'SYSTEM';
   action: string;
   entityType: string;
   entityId: string;
@@ -234,7 +186,7 @@ export interface AuditEntry {
 }
 
 /** Simulator only: how the pretend provider and ledger answer a requery for one reference (the id). */
-export type ProviderOutcome = ProviderStatus | "TIMEOUT";
+export type ProviderOutcome = ProviderStatus | 'TIMEOUT';
 export interface SimScript {
   id: string;
   outcome: ProviderOutcome;
@@ -245,13 +197,8 @@ export interface SimScript {
 }
 
 export type ScenarioKey =
-  | "NORMAL"
-  | "PROVIDER_DEGRADATION"
-  | "FAILURE_SPIKE"
-  | "TIMEOUT_INCIDENT"
-  | "RECON_DISCREPANCY"
-  | "DUPLICATES"
-  | "DELAYED_REVERSAL";
+  | 'NORMAL' | 'PROVIDER_DEGRADATION' | 'FAILURE_SPIKE' | 'TIMEOUT_INCIDENT'
+  | 'RECON_DISCREPANCY' | 'DUPLICATES' | 'DELAYED_REVERSAL';
 
 export interface SimSettings {
   id: string;

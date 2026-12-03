@@ -8,8 +8,8 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "seed": "tsx --env-file=.env server/seedDb.ts",
-    "start": "tsx --env-file=.env server/index.ts",
+    "seed": "tsx --env-file-if-exists=.env server/seedDb.ts",
+    "start": "tsx --env-file-if-exists=.env server/index.ts",
     "test": "tsx --test tests/*.test.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
