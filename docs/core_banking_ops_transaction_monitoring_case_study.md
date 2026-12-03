@@ -1,0 +1,319 @@
+# Core Banking Ops & Transaction Monitoring: Product Case Study
+
+Nov 30, 2026 · @cas
+
+## Problem statement
+
+When a payment fails or hangs, operations staff cannot quickly answer three questions: what happened, whether the customer is owed money, and what is safe to do next. This case study proposes OpsWatch, an internal console that answers them in one place. It is a self-initiated prototype running on synthetic data.
+
+The working hypothesis is that evidence sits in separate places: core ledger records, provider reports, API logs and chat threads. That leads to four risks:
+
+A timeout is treated as a failure, and money is returned for a payment that actually went through.
+
+A failed debit waits past its refund deadline because nobody owns it.
+
+Mismatches surface late, during end-of-day checks.
+
+Manual corrections leave no reliable record of who changed what.
+
+Deadlines make this urgent in Nigeria:
+
+| Case | Deadline | Source |
+| --- | --- | --- |
+| Failed instant transfer returned to the sending institution | Refund within 10 minutes; ₦10,000 penalty per failed transaction not reversed within 24 hours | CBN Regulation on Instant Inter-bank Transfers, 2018 |
+| Failed ATM withdrawal, own bank's ATM | Instant; manual reversal within 24 hours | Nairametrics on CBN ATM guidelines, March 2026 |
+| Failed ATM withdrawal, another bank's ATM | Within 48 hours | Same report |
+
+The ATM figures come from press coverage, not the circular itself. Confirm both rules are current with a compliance contact before relying on them.
+
+Opportunity: give operations one queue of customer-affecting problems, with the evidence attached and unsafe actions blocked.
+
+## User personas
+
+These are proto-personas built from assumptions. No user interviews have been done yet.
+
+| Persona | Job to be done | Pain today (assumed) | What they need here | Can act on |
+| --- | --- | --- | --- | --- |
+| Ada, operations analyst | Clear failed and stuck payments before customers complain | Switches between tools to piece one transaction together | One investigation view and a safe next step | Requery, request reversal, propose resolution, acknowledge |
+| Tunde, operations supervisor | Control money movements and meet deadlines | Approvals happen in chat with thin evidence | Approval queue, deadline countdown, audit log | Everything Ada can, plus approve or reject |
+| Ngozi, platform engineer | Spot provider and service faults early | Hears about outages from operations | Error rate, latency, failed requests, linked transactions | Acknowledge alerts |
+| Femi, internal auditor | Prove controls were followed | Reconstructs history from several sources | Append-only log with before and after values | Read only |
+
+### Validate before presenting these as research
+
+Talk to two or three people who work in bank or fintech operations. Ask:
+
+☐ Walk me through the last failed transaction you investigated. Which tools did you open?
+
+☐ How do you decide that a timed-out payment is safe to reverse?
+
+☐ Who approves a reversal, and how is that recorded?
+
+☐ How and when do you find out that records disagree with a provider?
+
+☐ Which alert do you ignore, and why?
+
+## Product requirements (PRD)
+
+Version 1 lets an operations team detect, investigate and safely resolve payment problems, with every action recorded.
+
+### Goals and non-goals
+
+| Goals | Non-goals for version 1 |
+| --- | --- |
+| Show every customer-affecting problem in one queue | Posting real money to a core banking system |
+| Block unsafe reversals | Live provider or switch integrations |
+| Require two people for reversals and reconciliation decisions | Customer-facing screens or complaint handling |
+| Record who did what, when, before and after | Fraud scoring and chargebacks |
+
+### Functional requirements
+
+All items are built in the code. The n8n workflow (FR-10) has not been run yet.
+
+| ID | Module | Requirement and acceptance criteria | Priority | Tests |
+| --- | --- | --- | --- | --- |
+| FR-01 | Monitoring | List reference, masked account, amount, type, status, time and failure reason; filter, search, newest first, paged | Must | TC-01, TC-02, TC-30 |
+| FR-02 | Investigation | Show timeline, status changes, API responses, errors, reversal status, and our record beside the provider's | Must | TC-03 |
+| FR-03 | Requery | A pending transaction changes only on a definite provider answer | Must | TC-05 |
+| FR-04 | Reversal | Allowed only for a failed, debited transaction the provider confirms failed | Must | TC-04, TC-11 |
+| FR-05 | Approval | A different supervisor approves or rejects; one reversal per transaction | Must | TC-06 to TC-10 |
+| FR-06 | Reconciliation | Detect status, amount, missing-at-provider and missing-internally mismatches, with no duplicates | Must | TC-12, TC-13 |
+| FR-07 | Exception review | Propose with a note, then a second person decides; escalate, accept provider status or close | Must | TC-14 to TC-18 |
+| FR-08 | API health | Show uptime, p95 latency, error rate, failed requests and service state | Should | TC-19 |
+| FR-09 | Alerts | Raise, deduplicate, escalate and auto-clear alerts for failures, delays, mismatches and API faults | Must | TC-20, TC-21 |
+| FR-10 | Automation | n8n sends each critical alert once | Should | TC-22, TC-32 |
+| FR-11 | Audit log | Append-only; actor, time, action, before, after, reason | Must | TC-23 to TC-26 |
+| FR-12 | Access | Signed tokens and role checks on the server | Must | TC-27 to TC-31 |
+
+### Business rules
+
+A timeout is pending, never failed. Requery before any money action.
+
+Reversal conditions are checked again at approval, because facts can change.
+
+A pending transaction raises an alert after 10 minutes. Reconciliation waits 5 minutes before comparing.
+
+A service is degraded above 5% errors or 2,000 ms p95 over 15 minutes.
+
+A failure spike is 25% or more failures for a type in one hour, with at least 8 transactions.
+
+An unreversed failure is a warning until its deadline, then critical.
+
+Deadlines: instant transfer 10 minutes; ATM 24 or 48 hours; card, bill and airtime 24 hours (an assumed internal target).
+
+Thresholds other than the regulatory deadlines are starting assumptions to tune with real data.
+
+### Non-functional requirements
+
+| Area | Version 1 | Needed before production |
+| --- | --- | --- |
+| Security | Signed tokens, role checks, masked accounts | Bank single sign-on with multi-factor, rate limits, secret management |
+| Integrity | Database transactions, unique and four-eyes constraints | Ledger-level idempotency keys with the core system |
+| Scale | One writer at a time; summaries read all rows | Database aggregation, queues, retention policy |
+| Availability | Single instance | Redundant instances and monitored background jobs |
+
+### Key decisions and trade-offs
+
+| Decision | Why | Cost accepted |
+| --- | --- | --- |
+| No automatic reversal on timeout | Avoids refunding a successful payment | Some customers wait for a requery |
+| Two-person approval | Controls errors and insider misuse | Slower, against a 10-minute transfer deadline |
+| Alert on unreversed debits, not every failure | Keeps the queue actionable | Undebited failures show only in lists and spike alerts |
+| Provider status needs approval to overwrite ours | The provider can also be wrong | Extra step per mismatch |
+
+### Risks and open questions
+
+☐ Can a policy-based automatic reversal meet the 10-minute transfer deadline without a human approver?
+
+☐ Does each deadline start at debit or at confirmed failure? The prototype uses the latest status change.
+
+☐ How should a failed debit with no provider record be confirmed and refunded? Version 1 blocks it.
+
+☐ Who owns escalated exceptions, and what is their deadline?
+
+### Release plan
+
+Now: prototype on synthetic data; validate with operations staff.
+
+Pilot: read-only connection to one provider's report; measure detection time.
+
+Controlled actions: requery and reversal requests against a test core system.
+
+Scale: more providers, policy-based auto-reversal, ownership and shift handover.
+
+## Product metrics
+
+The north star is the share of failed debits reversed within their deadline. Targets below are proposals; real baselines do not exist yet.
+
+| Metric | Definition | Proposed target | In prototype |
+| --- | --- | --- | --- |
+| Reversals on time (north star) | On-time reversals ÷ (completed + overdue) | 98% or more | Yes |
+| Money owed to customers | Value of failed debits not yet reversed | Trending down; none overdue | Yes (value and count) |
+| Time to acknowledge | Median, alert raised to acknowledged | Under 5 minutes | Yes |
+| Time to resolve an exception | Median, raised to approved resolution | Under 4 hours | Calculated by the API, not on screen |
+| Oldest open exception | Age of the oldest unresolved mismatch | Under 24 hours | Yes |
+| Match rate | References with no unresolved mismatch ÷ compared | 99.5% or more | Yes |
+| Investigation time | Opening a transaction to choosing an action | Halve the pilot baseline | No; needs usage tracking |
+
+Guardrails
+
+| Guardrail | Limit |
+| --- | --- |
+| Duplicate reversals | Zero |
+| Reversals later found to be successful payments | Zero |
+| Critical alerts closed with no action needed | Under 10% |
+| Approval wait, request to decision | Under 5 minutes for instant transfers |
+
+Numbers shown on the dashboard come from synthetic data. Do not quote them as results.
+
+## Architecture
+
+![Embedded diagram or figure](core_banking_ops_case_study_assets/image_1.png)
+
+architecture · components and calls
+
+The API and the browser demo share one set of business rules, so the demo behaves like the backend.
+
+| Choice | Reason |
+| --- | --- |
+| Node.js and TypeScript | One language and one rule set across server and demo |
+| No web framework; pg is the only server dependency | Small enough to read end to end; Spring Boot or NestJS would suit a larger build |
+| Provider records stored separately | Reconciliation compares two independent views |
+| n8n pulls alerts | Alerts remain in the database if n8n is down |
+| Provider and money movement simulated | No real bank systems or customer data |
+
+## Database schema
+
+![Embedded diagram or figure](core_banking_ops_case_study_assets/image_2.png)
+
+database schema · 9 tables
+
+The full definition is db/schema.sql. Money is stored as whole kobo, and account numbers are masked.
+
+| Table | Key columns | Safeguard |
+| --- | --- | --- |
+| transactions | reference, account_ref, amount_kobo, type, status, customer_debited, reversal_status, failure_code, failure_reason | Unique reference; positive amount; fixed statuses |
+| txn_events | transaction_id, at, kind, from_status, to_status, message, actor | Foreign key to transaction |
+| api_calls | transaction_id, service, endpoint, http_status, response_code, latency_ms, response_body, error | Foreign key when linked |
+| provider_records | reference, provider_ref, status, amount_kobo, received_at | Unique reference |
+| recon_exceptions | reference, type, state, both statuses and amounts, proposal, proposed_by, decided_by | One unresolved per reference; no self-approval |
+| reversals | transaction_id, state, reason, requested_by, decided_by | One live reversal; no self-approval |
+| health_samples | service, at, requests, errors, p95_ms, up | Errors cannot exceed requests |
+| alerts | type, severity, dedupe_key, state, acknowledged_by, notified_at | One active alert per condition |
+| audit_log | at, actor_id, actor_role, action, entity_id, before, after, reason | Update, delete and truncate rejected by trigger |
+
+## API documentation
+
+The REST API has 19 endpoints; the full OpenAPI 3 spec is docs/openapi.yaml in the code package. Send Authorization: Bearer <token>. Money is in kobo.
+
+| Method and path | Purpose | Access |
+| --- | --- | --- |
+| GET /api/health | Liveness check | Public |
+| POST /api/auth/login | Get a token (userId, password) | Public |
+| GET /api/metrics | Product metrics | Signed in |
+| GET /api/transactions | List; status, type, search, limit, offset | Signed in |
+| GET /api/transactions/{id} | Investigation view | Signed in |
+| POST /api/transactions/{id}/requery | Ask the provider for status | Analyst, supervisor |
+| POST /api/transactions/{id}/reversals | Request reversal (reason) | Analyst, supervisor |
+| POST /api/reversals/{id}/decision | approve, note | Supervisor, not the requester |
+| GET /api/reconciliation | Summary and exceptions | Signed in |
+| POST /api/reconciliation/run | Compare records now | Not auditor |
+| POST /api/exceptions/{id}/proposal | resolution, note | Analyst, supervisor |
+| POST /api/exceptions/{id}/decision | approve, note | Supervisor, not the proposer |
+| GET /api/api-health | Service health and failed requests | Signed in |
+| GET /api/alerts | includeResolved | Signed in |
+| POST /api/alerts/{id}/acknowledge | Acknowledge | Analyst, supervisor, engineer |
+| GET /api/audit | entityId, actorId, limit | Supervisor, auditor |
+| POST /api/simulate/incident | Demo outage, if enabled | Analyst, supervisor, engineer |
+| GET /api/automation/alerts | Unsent critical alerts | x-service-key |
+| POST /api/automation/alerts/{id}/notified | Mark as sent | x-service-key |
+
+Errors share one shape:
+
+{ "error": { "code": "FOUR_EYES", "message": "You cannot approve or reject your own request." } }
+
+| Status | Meaning |
+| --- | --- |
+| 400 | Invalid input, such as a reason under 5 characters |
+| 401 | Missing or invalid token or service key |
+| 403 | Role not allowed, or four-eyes rule |
+| 404 | Record or endpoint not found |
+| 409 | Not allowed in the current state, such as reversing a pending transaction |
+| 413 | Request body too large |
+
+## Test cases
+
+All 33 automated tests passed on 30 November 2026 using the in-memory store, and the 26 business-rule tests also passed on PostgreSQL 16. The PostgreSQL runs used a temporary stand-in for the pg driver, which could not be installed.
+
+| ID | Scenario | Expected result |
+| --- | --- | --- |
+| TC-01 | Filter pending transactions | Only pending, newest first |
+| TC-02 | Search; oversized page request | Match found; page capped at 100 |
+| TC-03 | Investigate a timeout | Timeline, 504 response, reversal blocker |
+| TC-04 | Reverse a pending transaction | Blocked |
+| TC-05 | Requery a timeout confirmed failed | Failed, reversal required, mismatch cleared |
+| TC-06 | Approve own reversal | Refused |
+| TC-07 | Analyst approves | Refused |
+| TC-08 | Supervisor approves | Completed once; alert cleared |
+| TC-09 | Two approvals at once | Only one succeeds |
+| TC-10 | Reject without, then with, a reason | Reason required; can be requested again |
+| TC-11 | Reverse while provider reports success | Blocked |
+| TC-12 | Reconcile seeded data | All four mismatch types found |
+| TC-13 | Reconcile twice | No duplicates |
+| TC-14 | Accept provider status | Changes only after approval |
+| TC-15 | Accept status on an amount mismatch | Refused |
+| TC-16 | Approve an escalation | Stays unresolved |
+| TC-17 | Close with note, reconcile again | Not raised again |
+| TC-18 | Approve own proposal | Refused |
+| TC-19 | Slow service | Degraded, alert raised |
+| TC-20 | Simulated outage | Service-down and spike alerts |
+| TC-21 | Warning passes its deadline | Critical, reopened, queued to send |
+| TC-22 | Alert already sent | Not sent again |
+| TC-23 | Approve and read audit | Actor, time, before and after recorded |
+| TC-24 | Analyst reads audit; auditor acts | Both refused |
+| TC-25 | Edit an audit entry | Refused |
+| TC-26 | Action fails | No partial change |
+| TC-27 | No or bad token | 401 |
+| TC-28 | Wrong password | 401 |
+| TC-29 | Expired or tampered token | Rejected |
+| TC-30 | List and open a transaction | Correct data; 404 for unknown |
+| TC-31 | Wrong role or bad body | 403 or 400 |
+| TC-32 | Automation route without key | 401; with key, critical only |
+| TC-33 | Simulation disabled | 404 |
+
+### Other checks
+
+Direct SQL attempts to edit or delete audit rows, add a second live reversal, or self-approve were rejected by the database.
+
+Scripted browser runs completed the reversal journey in the demo, and sign-in, reconciliation and reversal against the live API.
+
+The main screens showed no sideways page scroll at 390 px width; the audit log was not checked at that width.
+
+Not yet run: Docker Compose, the n8n workflow, npm install with the real packages, and type checking of the React files.
+
+## Demo video script
+
+The demo runs about three minutes on the prototype. Press Reset demo first, and do one silent rehearsal.
+
+| Time | On screen | Say |
+| --- | --- | --- |
+| 0:00 | Overview | "When a payment hangs, operations needs to know what happened, who is owed, and what is safe to do. This prototype uses synthetic data." |
+| 0:20 | Transactions, filter Pending, open TXN-1001 | "This transfer timed out after the customer was debited. We say pending, the provider says failed." |
+| 0:45 | Point to the blocker, press Requery provider | "A timeout is not a failure. Reversal stays blocked until the provider confirms." |
+| 1:05 | Type a reason, press Request reversal | "Ada can request. She cannot approve. The refund clock is visible." |
+| 1:20 | Switch to Tunde, press Approve | "A second person releases the money, and the facts are checked again." |
+| 1:35 | Audit log | "Who, when, before and after, and why. Entries cannot be edited." |
+| 1:50 | Reconciliation, open TXN-1003 | "We say failed, the provider says success. Refunding now could pay twice, so the tool blocks it." |
+| 2:10 | Simulate outage, then API health | "The switch goes down. Error rate and latency cross their limits." |
+| 2:30 | Alerts, acknowledge one | "Alerts are deduplicated and ranked. Automation is designed to send critical ones to the team." |
+| 2:45 | Overview | "My north star is the share of failed debits reversed on time. Next, I would validate this with operations staff." |
+
+### Interview talking points
+
+Hardest trade-off: two-person approval protects money but competes with the 10-minute transfer deadline. Propose a tested auto-reversal policy for clear cases.
+
+What I would cut: API health could rely on an existing monitoring tool; investigation and safe reversal are the core.
+
+What I have not proven: personas, thresholds and targets are assumptions until interviews and a pilot.
+
+How I built it: say that AI coding tools helped, then explain the rules and decisions in your own words.
